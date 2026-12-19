@@ -42,6 +42,7 @@ STATUS = {
 CMD_DOWN = "00"
 CMD_UP = "01"
 CMD_STOP = "02"
+CMD_SHADOW = "0B"  # the motor's own intermediate ("shadow") position, if one is saved in the motor
 
 
 class ResponseError(ValueError):

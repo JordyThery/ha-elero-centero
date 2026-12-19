@@ -69,7 +69,7 @@
     "step": {
       "init": {
         "title": "Elero Centero options",
-        "description": "The names of your shutters, how often the hub is read, and when a movement counts as finished.",
+        "description": "The names of your shutters, which ones have a shadow position, how often the hub is read, and when a movement counts as finished.",
         "data": {
           "shutter_01": "Shutter 01",
           "shutter_02": "Shutter 02",
@@ -86,13 +86,22 @@
           "shutter_0d": "Shutter 0D",
           "shutter_0e": "Shutter 0E",
           "shutter_0f": "Shutter 0F",
+          "shadow": "Shutters with a shadow position",
           "scan_interval": "Read the hub every",
           "assume_after": "Assume the end position after"
         },
         "data_description": {
+          "shadow": "Shutters with a shadow position saved in the motor get a Shadow position button. The position itself is saved with an Elero remote; the hub and the Centero app can only call it up.",
           "scan_interval": "How often the integration asks the hub for the shutters’ states while none of them moves. Right after a command it reads more often, until the hub reports the end position.",
           "assume_after": "The hub can take minutes to report that a shutter reached the top or bottom. After this many seconds of moving, the shutter shows as open or closed until the hub reports its real position."
         }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "shadow_position": {
+        "name": "Shadow position"
       }
     }
   },

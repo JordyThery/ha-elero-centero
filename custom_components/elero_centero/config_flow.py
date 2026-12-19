@@ -17,6 +17,7 @@ from .const import (
     CONF_ASSUME_AFTER,
     CONF_NAMES,
     CONF_SCAN_INTERVAL,
+    CONF_SHADOW,
     DEFAULT_ASSUME_AFTER,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_USERNAME,
@@ -115,6 +116,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
                 data=self._data,
                 options={
                     CONF_NAMES: _names_from(user_input, self._addresses),
+                    CONF_SHADOW: [],
                     CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
                     CONF_ASSUME_AFTER: DEFAULT_ASSUME_AFTER,
                 },
@@ -185,6 +187,7 @@ class CenteroOptionsFlow(OptionsFlow):
             return self.async_create_entry(
                 data={
                     CONF_NAMES: _names_from(user_input, addresses),
+                    CONF_SHADOW: sorted(a for a in user_input.get(CONF_SHADOW, []) if a in addresses),
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     CONF_ASSUME_AFTER: int(user_input[CONF_ASSUME_AFTER]),
                 }
@@ -192,6 +195,13 @@ class CenteroOptionsFlow(OptionsFlow):
         names = self.config_entry.options.get(CONF_NAMES, {})
         schema = {
             **_names_schema(addresses, names),
+            vol.Optional(CONF_SHADOW, default=self.config_entry.options.get(CONF_SHADOW, [])): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=a, label=names.get(a) or a) for a in addresses],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
             vol.Required(
                 CONF_SCAN_INTERVAL,
                 default=self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),

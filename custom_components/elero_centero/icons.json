@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "button": {
+      "shadow_position": {
+        "default": "mdi:weather-sunny"
+      }
+    }
+  },
+  "services": {
+    "run_action": {
+      "service": "mdi:play-box-outline"
+    }
+  }
+}

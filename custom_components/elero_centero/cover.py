@@ -35,6 +35,7 @@ async def async_setup_entry(
 
 
 class CenteroCover(CenteroEntity, CoverEntity):
+    _attr_name = None  # the cover is the shutter's main entity: it takes the device's name
     _attr_device_class = CoverDeviceClass.SHUTTER
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE | CoverEntityFeature.STOP
 
@@ -71,10 +72,12 @@ class CenteroCover(CenteroEntity, CoverEntity):
         return {"elero_status": shutter.status_name, "address": self.address}
 
     async def async_open_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.open, moves=True)
+        await self.coordinator.async_command(self.address, self.coordinator.client.open, target=Movement.OPEN)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.close_shutter, moves=True)
+        await self.coordinator.async_command(
+            self.address, self.coordinator.client.close_shutter, target=Movement.CLOSED
+        )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.stop, moves=False)
+        await self.coordinator.async_command(self.address, self.coordinator.client.stop, target=None)

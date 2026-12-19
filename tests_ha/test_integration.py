@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.elero_centero.const import CONF_ASSUME_AFTER, CONF_NAMES, CONF_SCAN_INTERVAL, DOMAIN
+from custom_components.elero_centero.const import CONF_ASSUME_AFTER, CONF_NAMES, CONF_SCAN_INTERVAL, CONF_SHADOW, DOMAIN
 from custom_components.elero_centero.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import HOST, PASSWORD
@@ -63,6 +63,7 @@ async def test_config_flow(hass: HomeAssistant, hub):
     assert result["data"] == DATA
     assert result["options"] == {
         CONF_NAMES: {"01": "Side", "03": "Sliding door"},
+        CONF_SHADOW: [],
         CONF_SCAN_INTERVAL: 15,
         CONF_ASSUME_AFTER: 90,
     }
@@ -373,6 +374,7 @@ async def test_options(hass: HomeAssistant, hub):
             "shutter_02": "Front",
             "shutter_03": "",
             "shutter_04": "Kitchen",
+            CONF_SHADOW: ["03", "01"],
             CONF_SCAN_INTERVAL: 5,
             CONF_ASSUME_AFTER: 60,
         },
@@ -381,6 +383,7 @@ async def test_options(hass: HomeAssistant, hub):
     await hass.async_block_till_done()
     assert entry.options == {
         CONF_NAMES: {"01": "Side window", "02": "Front", "04": "Kitchen"},
+        CONF_SHADOW: ["01", "03"],
         CONF_SCAN_INTERVAL: 5,
         CONF_ASSUME_AFTER: 60,
     }
@@ -478,3 +481,67 @@ async def test_unload(hass: HomeAssistant, hub):
     entry = await setup_entry(hass)
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_shadow_position(hass: HomeAssistant, hub, freezer):
+    entry = await setup_entry(
+        hass, {CONF_NAMES: NAMES, CONF_SHADOW: ["03"], CONF_SCAN_INTERVAL: 15, CONF_ASSUME_AFTER: 90}
+    )
+    # only the shutter with a shadow position gets the button
+    buttons = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "button"
+    ]
+    assert buttons == ["button.sliding_door_shadow_position"]
+
+    hub.set("03", 0x01)
+    await entry.runtime_data.async_refresh()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.sliding_door_shadow_position"}, blocking=True
+    )
+    assert hub.commands == [("shadow", "03")]
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("cover.sliding_door").state == "closing"
+
+    # the hub keeps saying "moving down": after 90 seconds it counts as part way, not closed
+    for _ in range(12):
+        freezer.tick(timedelta(seconds=10))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "open"
+    assert state.attributes["assumed_state"] is True
+
+    # the hub reports the intermediate position
+    hub.set("03", 0x03)
+    freezer.tick(timedelta(seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "open"
+    assert state.attributes["elero_status"] == "intermediate"
+    assert not state.attributes.get("assumed_state")
+
+    # a close afterwards is a normal close again
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.sliding_door"}, blocking=True)
+    for _ in range(12):
+        freezer.tick(timedelta(seconds=10))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert hass.states.get("cover.sliding_door").state == "closed"
+
+
+async def test_shadow_button_follows_the_option(hass: HomeAssistant, hub):
+    entry = await setup_entry(
+        hass, {CONF_NAMES: NAMES, CONF_SHADOW: ["03", "01"], CONF_SCAN_INTERVAL: 15, CONF_ASSUME_AFTER: 90}
+    )
+    registry = er.async_get(hass)
+    assert registry.async_get("button.side_shadow_position") is not None
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SHADOW: ["03"]})
+    await hass.async_block_till_done()
+    assert registry.async_get("button.side_shadow_position") is None
+    assert hass.states.get("button.side_shadow_position") is None
+    assert hass.states.get("button.sliding_door_shadow_position") is not None

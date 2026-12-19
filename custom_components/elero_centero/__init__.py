@@ -18,7 +18,7 @@ from .api import CenteroClient
 from .const import ATTR_ACTION_ID, DOMAIN, SERVICE_RUN_ACTION
 from .coordinator import CenteroCoordinator
 
-PLATFORMS = [Platform.COVER]
+PLATFORMS = [Platform.COVER, Platform.BUTTON]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type CenteroConfigEntry = ConfigEntry[CenteroCoordinator]

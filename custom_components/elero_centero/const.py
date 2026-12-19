@@ -7,6 +7,7 @@ DOMAIN = "elero_centero"
 CONF_NAMES = "names"
 CONF_ASSUME_AFTER = "assume_after"
 CONF_SCAN_INTERVAL = "scan_interval"
+CONF_SHADOW = "shadow"  # addresses of shutters with a shadow position saved in the motor
 
 DEFAULT_USERNAME = "user"
 DEFAULT_ASSUME_AFTER = 90  # seconds; the hub can take minutes to report that a shutter reached its end position

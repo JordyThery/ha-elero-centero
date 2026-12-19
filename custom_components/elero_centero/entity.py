@@ -19,7 +19,6 @@ def shutter_name(coordinator: CenteroCoordinator, address: str) -> str:
 
 class CenteroEntity(CoordinatorEntity[CenteroCoordinator]):
     _attr_has_entity_name = True
-    _attr_name = None
 
     def __init__(self, coordinator: CenteroCoordinator, address: str) -> None:
         super().__init__(coordinator)

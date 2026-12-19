@@ -68,6 +68,11 @@ class FakeHub:
                 hub.commands.append(("stop", address))
                 hub.set(address, 0x0D)
 
+            async def shadow(self, address):
+                self._check()
+                hub.commands.append(("shadow", address))
+                hub.set(address, 0x0B)  # from the top, the shutter moves down to its shadow position
+
             async def run_action(self, action_id):
                 self._check()
                 hub.commands.append(("action", action_id))

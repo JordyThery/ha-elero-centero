@@ -11,7 +11,7 @@ import logging
 
 import aiohttp
 
-from .model import CMD_DOWN, CMD_STOP, CMD_UP, ResponseError, Shutter, parse_shutters, split_response
+from .model import CMD_DOWN, CMD_SHADOW, CMD_STOP, CMD_UP, ResponseError, Shutter, parse_shutters, split_response
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,6 +65,10 @@ class CenteroClient:
 
     async def stop(self, address: str) -> None:
         await self._send(address, CMD_STOP)
+
+    async def shadow(self, address: str) -> None:
+        """Move to the shadow position saved in the motor. A motor without one doesn't move."""
+        await self._send(address, CMD_SHADOW)
 
     async def run_action(self, action_id: str) -> None:
         """Run an action stored on the hub (as set up in the Centero app)."""

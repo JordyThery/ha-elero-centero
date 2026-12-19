@@ -53,6 +53,8 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         self._moving_since: dict[str, float] = {}
         # Shutters stopped from here: a "moving" report that lingers after a stop means stopped part way.
         self._stopped: set[str] = set()
+        # Where a command from here sends a shutter, for the assumed end position (the shadow position is part way).
+        self._target: dict[str, Movement] = {}
         self._refresh_task: asyncio.Task | None = None
 
     @property
@@ -81,6 +83,7 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             if shutter.movement not in _MOVING:
                 self._moving_since.pop(address, None)
                 self._stopped.discard(address)
+                self._target.pop(address, None)
             elif address not in self._stopped:
                 self._moving_since.setdefault(address, first_seen)
         self.update_interval = self._next_interval(shutters)
@@ -122,20 +125,27 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         started = self._moving_since.get(address)
         if started is None or time.monotonic() - started < self.assume_after:
             return movement, False
+        if address in self._target:
+            return self._target[address], True
         return (Movement.OPEN if movement is Movement.OPENING else Movement.CLOSED), True
 
-    async def async_command(self, address: str, send: Callable[[str], Awaitable[None]], *, moves: bool) -> None:
+    async def async_command(
+        self, address: str, send: Callable[[str], Awaitable[None]], *, target: Movement | None
+    ) -> None:
         """Send a command to one shutter, then read the hub again shortly after.
 
-        `moves` is True for open and close; a stop ends the movement, whatever the hub reports next.
+        `target` is where the command sends the shutter: open, closed or part way (the shadow position). None is a
+        stop, which ends the movement whatever the hub reports next.
         """
         await self._send(send(address))
-        if moves:
-            self._moving_since[address] = time.monotonic()
-            self._stopped.discard(address)
-        else:
+        if target is None:
             self._moving_since.pop(address, None)
+            self._target.pop(address, None)
             self._stopped.add(address)
+        else:
+            self._moving_since[address] = time.monotonic()
+            self._target[address] = target
+            self._stopped.discard(address)
         self._refresh_after_command()
 
     async def async_run_action(self, action_id: str) -> None:

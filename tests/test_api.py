@@ -48,7 +48,7 @@ async def test_reads_shutters(hub):
 
 @pytest.mark.parametrize(
     ("method", "data"),
-    [("open", "0101"), ("close_shutter", "0100"), ("stop", "0102")],
+    [("open", "0101"), ("close_shutter", "0100"), ("stop", "0102"), ("shadow", "010B")],
 )
 async def test_commands(hub, method, data):
     client = CenteroClient(hub["host"], "user", PASSWORD)
