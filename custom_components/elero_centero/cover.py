@@ -47,11 +47,9 @@ class CenteroCover(CenteroEntity, CoverEntity):
         movement, _ = self._movement
         if movement is Movement.CLOSED:
             return True
-        if movement in (Movement.OPEN, Movement.PARTIAL, Movement.OPENING):
-            return False
-        if movement is Movement.CLOSING:
-            return False  # still partly open until it reaches the bottom
-        return None
+        if movement in (Movement.OPEN, Movement.PARTIAL, Movement.OPENING, Movement.CLOSING):
+            return False  # a closing shutter is still partly open until it reaches the bottom
+        return None  # unknown, or a problem the hub reports (blocked, overheated, no answer)
 
     @property
     def is_opening(self) -> bool:
@@ -73,10 +71,10 @@ class CenteroCover(CenteroEntity, CoverEntity):
         return {"elero_status": shutter.status_name, "address": self.address}
 
     async def async_open_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.open)
+        await self.coordinator.async_command(self.address, self.coordinator.client.open, moves=True)
 
     async def async_close_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.close_shutter)
+        await self.coordinator.async_command(self.address, self.coordinator.client.close_shutter, moves=True)
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        await self.coordinator.async_command(self.address, self.coordinator.client.stop)
+        await self.coordinator.async_command(self.address, self.coordinator.client.stop, moves=False)

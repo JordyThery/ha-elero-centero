@@ -7,7 +7,7 @@
 *Your Elero roller shutters in Home Assistant, through the Elero Centero Home hub.*
 
 [![HACS: custom repository](https://img.shields.io/badge/HACS-custom-orange)](https://hacs.xyz/docs/faq/custom_repositories)
-![Home Assistant 2025.2+](https://img.shields.io/badge/Home%20Assistant-2025.2%2B-blue)
+![Home Assistant 2025.3+](https://img.shields.io/badge/Home%20Assistant-2025.3%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 A Home Assistant integration for **Elero** roller shutters taught in to an **Elero Centero Home** hub. It talks to the hub directly on your local network: no cloud, no MQTT broker, no add-on.
@@ -16,16 +16,16 @@ A Home Assistant integration for **Elero** roller shutters taught in to an **Ele
 
 - **One cover per shutter**, each as its own device: open, close and stop, from Home Assistant, scripts, automations and Apple Home (through Home Assistant’s HomeKit Bridge).
 - **The shutters’ real state.** The hub reports whether a shutter is at the top or bottom, moving up or down, or stopped in between.
-- **Gentle on the hub.** While nothing moves, the hub is read every 15 minutes (adjustable). Right after a command, it’s read every 10 seconds until the hub reports where the shutter stopped.
+- **Gentle on the hub.** While nothing moves, the hub is read every 15 minutes (adjustable). Right after a command, it’s read more often (every 10, then every 30 seconds) until the hub reports where the shutter stopped, for up to 6 minutes.
 - **Assumed end position.** The hub can take a few minutes to hear that a shutter reached the top or bottom. After a set time of moving (90 seconds by default), the shutter shows as open or closed, marked as assumed, until the hub reports its real position.
-- **New shutters appear by themselves** once you teach them in to the hub.
-- **Run a hub action** (`elero_centero.run_action`): runs an action stored on the hub, for example an intermediate position you set up in the Centero app.
+- **New shutters appear by themselves** once you teach them in to the hub. A shutter you remove from the hub can be deleted from its device page.
+- **Run a hub action** (`elero_centero.run_action`): runs an action stored on the hub, for example an intermediate position you set up in the Centero app. In YAML, put the ID in quotes (`action_id: "05"`).
 
 Each cover has two attributes: `elero_status`, the hub’s last report (`top`, `bottom`, `moving_up`, `moving_down`, `stopped`, `intermediate`, `ventilation`, `blocked`, `overheated`, …), and `address`, the shutter’s address on the hub.
 
 ## Requirements
 
-- Home Assistant 2025.2 or later
+- Home Assistant 2025.3 or later
 - An Elero Centero Home hub on the same network as Home Assistant, with a fixed IP address
 - The hub’s user name and password, as set in the Centero app
 

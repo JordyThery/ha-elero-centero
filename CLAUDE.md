@@ -18,7 +18,7 @@ Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway)
 - `custom_components/elero_centero/`
   - `model.py`: the hub’s answers (`{XC_SUC}…`, `{"XC_ERR":…}`), the Elero status codes and `Shutter`. No Home Assistant imports.
   - `api.py`: `GetStates`, `SendSC` (type `ER`) and `doAction` over `http://<hub>/command`. No Home Assistant imports.
-  - `coordinator.py`: reads every 15 minutes while idle (option, 1–60), 1.5 seconds after a command, every 10 seconds while a shutter moves, every 30 seconds after the assumed end position until the hub reports it (up to 6 minutes); the assumed end position. Movement times use Home Assistant’s clock, not the hub’s `ts`.
+  - `coordinator.py`: reads every 15 minutes while idle (option, 1–60), 1.5 seconds after a command, every 10 seconds while a shutter moves, every 30 seconds after the assumed end position until the hub reports it (up to 6 minutes); the assumed end position. Movement times use the monotonic clock, not the hub’s `ts`. On the first read after a restart or reload, a shutter still reported as moving counts as a finished movement (no read burst). A read failure falls back to the idle pace. After a stop, a lingering moving report means stopped part way.
   - `__init__.py` (the `run_action` service), `config_flow.py` (connect, names, re-authentication, reconfigure, options), `cover.py`, `entity.py`, `diagnostics.py`, and `brand/` (the icon, shown from Home Assistant 2026.3).
 - `tests/`: the client and parsing against a local fake hub, without Home Assistant.
 - `tests_ha/`: the integration inside Home Assistant (`pytest-homeassistant-custom-component`) with an in-memory fake hub.
@@ -28,11 +28,12 @@ Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway)
 
 - Every request needs `XC_USER` and `XC_PASS` as query parameters; without them the hub answers `{"XC_ERR":{"code":"000007","msg":"access denied"}}` with HTTP 200.
 - `GetStates` answers `{XC_SUC}[…]`: `ER` entries are shutters (`adr`, `sid`, `state`, `ts`), `EVENT` entries are skipped. `adr` and `sid` differ; commands use `adr`.
-- `state` is `10` plus the Elero status code: `01` top, `02` bottom, `0A` moving up, `0B` moving down were seen. `ts.m` is a Unix time in hex: the hub’s last update for that shutter, usually the last command.
-- The hub shows `0A`/`0B` right after a command, but reports the end position late: from 15 seconds to about 3 minutes, varying per shutter. Hence the assumed end position (90 seconds by default).
+- `state` is `10` plus the Elero status code: `01` top, `02` bottom, `0A` moving up, `0B` moving down and `0D` stopped (right after a stop command) were seen. `ts.m` is a Unix time in hex: the hub’s last update for that shutter, usually the last command.
+- The hub shows `0A`/`0B` right after a command, but reports the end position late: from 15 seconds to about 3 minutes, and sometimes not within 6 minutes (Schuifdeur, going down). Hence the assumed end position (90 seconds by default).
 - `SendSC&type=ER&data=<adr><cmd>`: `01` up, `00` down, `02` stop (the address in lower-case hex, as the Mediola apps send it).
 - The hub sends no UDP status messages to port 1902, so there is no push: polling only.
 - Not verified yet: whether a shutter moved with the remote shows up in `GetStates`, and the codes for intermediate and ventilation positions (use `doAction` with an action stored on the hub instead).
+- Reconfigure keeps the entry’s unique ID (the first address), so entity and device IDs never change with the IP address.
 
 ## Rules
 

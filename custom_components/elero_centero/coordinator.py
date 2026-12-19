@@ -48,9 +48,11 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             update_interval=timedelta(minutes=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
         )
         self.client = client
-        # Since when each moving shutter moves, by Home Assistant's clock (not the hub's): the time of the command,
-        # or when a read first saw it moving.
+        # Since when each moving shutter moves (monotonic clock, not the hub's): the time of the command, or when a
+        # read first saw it moving.
         self._moving_since: dict[str, float] = {}
+        # Shutters stopped from here: a "moving" report that lingers after a stop means stopped part way.
+        self._stopped: set[str] = set()
         self._refresh_task: asyncio.Task | None = None
 
     @property
@@ -65,21 +67,33 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         try:
             shutters = await self.client.get_shutters()
         except CenteroAuthError as err:
+            self.update_interval = self.idle_interval
             raise ConfigEntryAuthFailed(str(err)) from err
         except CenteroError as err:
+            # A hub that doesn't answer gets the idle pace, not the fast one of a movement in progress.
+            self.update_interval = self.idle_interval
             raise UpdateFailed(str(err)) from err
-        now = time.time()
+        now = time.monotonic()
+        # On the first read (after a restart or a reload), a shutter the hub still reports as moving is taken as a
+        # finished movement: the hub may have missed its end position long ago.
+        first_seen = now if self.data is not None else now - self._confirm_until
         for address, shutter in shutters.items():
-            if shutter.movement in _MOVING:
-                self._moving_since.setdefault(address, now)
-            else:
+            if shutter.movement not in _MOVING:
                 self._moving_since.pop(address, None)
+                self._stopped.discard(address)
+            elif address not in self._stopped:
+                self._moving_since.setdefault(address, first_seen)
         self.update_interval = self._next_interval(shutters)
         return shutters
 
+    @property
+    def _confirm_until(self) -> int:
+        """Seconds after the start of a movement to keep waiting for the hub's end position."""
+        return max(CONFIRM_WINDOW, self.assume_after + CONFIRM_SCAN_INTERVAL)
+
     def _next_interval(self, shutters: dict[str, Shutter]) -> timedelta:
         """Often while a shutter moves, less often while waiting for its end position, rarely otherwise."""
-        now = time.time()
+        now = time.monotonic()
         interval = self.idle_interval
         for address, shutter in shutters.items():
             if shutter.movement not in _MOVING or address not in self._moving_since:
@@ -87,7 +101,7 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             age = now - self._moving_since[address]
             if age < self.assume_after:
                 interval = min(interval, timedelta(seconds=MOVING_SCAN_INTERVAL))
-            elif age < max(CONFIRM_WINDOW, self.assume_after + CONFIRM_SCAN_INTERVAL):
+            elif age < self._confirm_until:
                 interval = min(interval, timedelta(seconds=CONFIRM_SCAN_INTERVAL))
         return interval
 
@@ -103,32 +117,43 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         movement = shutter.movement
         if movement not in _MOVING:
             return movement, False
+        if address in self._stopped:
+            return Movement.PARTIAL, True
         started = self._moving_since.get(address)
-        if started is None or time.time() - started < self.assume_after:
+        if started is None or time.monotonic() - started < self.assume_after:
             return movement, False
         return (Movement.OPEN if movement is Movement.OPENING else Movement.CLOSED), True
 
-    async def async_command(self, address: str, send: Callable[[str], Awaitable[None]]) -> None:
-        """Send a command to one shutter, then read the hub again shortly after."""
-        try:
-            await send(address)
-        except CenteroAuthError as err:
-            self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(str(err)) from err
-        except CenteroError as err:
-            raise HomeAssistantError(str(err)) from err
-        self._moving_since[address] = time.time()
+    async def async_command(self, address: str, send: Callable[[str], Awaitable[None]], *, moves: bool) -> None:
+        """Send a command to one shutter, then read the hub again shortly after.
+
+        `moves` is True for open and close; a stop ends the movement, whatever the hub reports next.
+        """
+        await self._send(send(address))
+        if moves:
+            self._moving_since[address] = time.monotonic()
+            self._stopped.discard(address)
+        else:
+            self._moving_since.pop(address, None)
+            self._stopped.add(address)
         self._refresh_after_command()
 
     async def async_run_action(self, action_id: str) -> None:
+        await self._send(self.client.run_action(action_id))
+        self._refresh_after_command()
+
+    async def _send(self, request: Awaitable[None]) -> None:
         try:
-            await self.client.run_action(action_id)
+            await request
         except CenteroAuthError as err:
             self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_auth") from err
         except CenteroError as err:
-            raise HomeAssistantError(str(err)) from err
-        self._refresh_after_command()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
     def _refresh_after_command(self) -> None:
         if self._refresh_task and not self._refresh_task.done():

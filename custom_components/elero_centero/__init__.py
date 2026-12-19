@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -21,9 +23,19 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type CenteroConfigEntry = ConfigEntry[CenteroCoordinator]
 
+
+def _action_id(value: object) -> str:
+    """An action ID as the hub knows it. An unquoted 05 in YAML arrives as the number 5: write it back as 05."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = f"{value:02d}"
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9A-Za-z]{1,8}", value):
+        raise vol.Invalid("expected an action ID such as 05")
+    return value
+
+
 RUN_ACTION_SCHEMA = vol.Schema(
     {
-        vol.Required(ATTR_ACTION_ID): vol.All(vol.Coerce(str), vol.Match(r"^[0-9A-Za-z]{1,8}$")),
+        vol.Required(ATTR_ACTION_ID): _action_id,
         vol.Optional("config_entry_id"): cv.string,
     }
 )
@@ -77,3 +89,15 @@ async def _async_reload(hass: HomeAssistant, entry: CenteroConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: CenteroConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: CenteroConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Allow removing a shutter's device once the hub no longer reports that shutter (never the hub itself)."""
+    hub_id = entry.unique_id or entry.entry_id
+    addresses = set(entry.runtime_data.data or {})
+    for domain, identifier in device.identifiers:
+        if domain == DOMAIN and identifier.startswith(f"{hub_id}_"):
+            return identifier.removeprefix(f"{hub_id}_") not in addresses
+    return False

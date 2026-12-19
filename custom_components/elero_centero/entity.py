@@ -1,4 +1,4 @@
-"""Base entity: one device per shutter, linked to the hub."""
+"""Base entity: one device per shutter."""
 
 from __future__ import annotations
 

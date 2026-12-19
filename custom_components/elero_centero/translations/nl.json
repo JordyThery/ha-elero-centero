@@ -17,7 +17,7 @@
       },
       "names": {
         "title": "Geef je rolluiken een naam",
-        "description": "De hub meldt {count} rolluiken, elk met een adres. Geef ze een naam, bijvoorbeeld de kamer of het raam. Je kunt de namen later aanpassen via Configureren.",
+        "description": "De hub meldt {count} rolluiken, elk met een adres. Geef ze een naam, bijvoorbeeld de kamer of het raam. Je kan de namen later aanpassen via Configureren.",
         "data": {
           "shutter_01": "Rolluik 01",
           "shutter_02": "Rolluik 02",
@@ -69,7 +69,7 @@
     "step": {
       "init": {
         "title": "Opties voor Elero Centero",
-        "description": "De namen van je rolluiken, hoe vaak de hub uitgelezen wordt, en wanneer een beweging als afgerond telt.",
+        "description": "De namen van je rolluiken, hoe vaak de hub uitgelezen wordt, en wanneer een beweging als voltooid geldt.",
         "data": {
           "shutter_01": "Rolluik 01",
           "shutter_02": "Rolluik 02",
@@ -91,7 +91,7 @@
         },
         "data_description": {
           "scan_interval": "Hoe vaak de integratie de hub naar de toestand van de rolluiken vraagt zolang er geen beweegt. Na een opdracht leest ze vaker, tot de hub de eindpositie meldt.",
-          "assume_after": "De hub meldt soms pas na enkele minuten dat een rolluik helemaal open of dicht is. Na zoveel seconden bewegen toont het rolluik als open of dicht, tot de hub de echte positie meldt."
+          "assume_after": "De hub meldt soms pas na enkele minuten dat een rolluik helemaal open of dicht is. Na zoveel seconden bewegen wordt het rolluik als open of dicht weergegeven, tot de hub de echte positie meldt."
         }
       }
     }
@@ -101,7 +101,13 @@
       "message": "Er is geen Elero Centero-hub ingesteld en actief."
     },
     "several_hubs": {
-      "message": "Er zijn meerdere hubs ingesteld: kies er een met config_entry_id."
+      "message": "Er zijn meerdere hubs ingesteld: kies er een bij Hub."
+    },
+    "invalid_auth": {
+      "message": "De hub weigert de gebruikersnaam of het wachtwoord. Meld je opnieuw aan bij de hub via Instellingen › Apparaten & diensten."
+    },
+    "command_failed": {
+      "message": "De hub heeft de opdracht niet uitgevoerd: {error}"
     }
   },
   "services": {
@@ -111,7 +117,7 @@
       "fields": {
         "action_id": {
           "name": "Actie-ID",
-          "description": "Het ID van de actie op de hub, bijvoorbeeld 05."
+          "description": "Het ID van de actie op de hub, bijvoorbeeld 05. Zet het in YAML tussen aanhalingstekens: \"05\"."
         },
         "config_entry_id": {
           "name": "Hub",

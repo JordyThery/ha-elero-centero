@@ -120,3 +120,21 @@ async def test_uses_a_given_session(hub):
         await client.close()  # doesn't close a session it didn't create
         assert not session.closed
     assert "XC_USER" not in hub["requests"][0]
+
+
+class _FailingSession:
+    """A session whose request fails with an aiohttp error that carries the full URL, password included."""
+
+    closed = False
+
+    def get(self, url, params=None, **kwargs):
+        raise aiohttp.InvalidURL(f"{url}?XC_PASS={params['XC_PASS']}")
+
+
+async def test_aiohttp_errors_with_the_url_never_show_the_password():
+    client = CenteroClient("192.0.2.10", "user", PASSWORD, session=_FailingSession())
+    with pytest.raises(CenteroError) as err:
+        await client.get_shutters()
+    assert PASSWORD not in str(err.value)
+    assert err.value.__cause__ is None
+    assert err.value.__suppress_context__  # the original error, with the URL, is never shown

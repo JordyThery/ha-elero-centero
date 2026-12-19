@@ -89,6 +89,7 @@ class CenteroClient:
                     params=query,
                     timeout=_TIMEOUT,
                     headers={"Connection": "close"},
+                    allow_redirects=False,  # the query carries the password: never follow it elsewhere
                 ) as resp:
                     status = resp.status
                     text = await resp.text(errors="replace")

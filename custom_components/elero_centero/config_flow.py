@@ -100,6 +100,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
             user_input[CONF_HOST] = user_input[CONF_HOST].strip()
             await self.async_set_unique_id(user_input[CONF_HOST].lower())
             self._abort_if_unique_id_configured()
+            self._async_abort_entries_match({CONF_HOST: user_input[CONF_HOST]})
             shutters, errors = await _check(self.hass, user_input)
             if not errors:
                 self._data = user_input
@@ -134,7 +135,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
             data = {**entry.data, **user_input}
             _, errors = await _check(self.hass, data)
             if not errors:
-                return self.async_update_reload_and_abort(entry, data=data)
+                return self.async_update_and_abort(entry, data=data)  # the update listener reloads it
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema(
@@ -153,13 +154,19 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
             user_input[CONF_HOST] = user_input[CONF_HOST].strip()
             if not user_input.get(CONF_PASSWORD):  # an empty field keeps the stored password
                 user_input[CONF_PASSWORD] = entry.data.get(CONF_PASSWORD, "")
-            unique_id = user_input[CONF_HOST].lower()
-            if unique_id != entry.unique_id:
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
+            # The entry keeps its unique ID (the first address), so the shutters keep their entities and devices.
+            # A new address must not belong to another hub that's already set up.
+            host = user_input[CONF_HOST].lower()
+            if any(
+                other.entry_id != entry.entry_id
+                and (other.unique_id == host or str(other.data.get(CONF_HOST, "")).lower() == host)
+                for other in self._async_current_entries(include_ignore=False)
+            ):
+                return self.async_abort(reason="already_configured")
             _, errors = await _check(self.hass, user_input)
             if not errors:
-                return self.async_update_reload_and_abort(entry, unique_id=unique_id, data=user_input)
+                # The entry's update listener reloads it.
+                return self.async_update_and_abort(entry, data=user_input)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_connection_schema(user_input or entry.data),

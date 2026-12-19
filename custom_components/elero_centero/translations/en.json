@@ -101,7 +101,13 @@
       "message": "No Elero Centero hub is set up and running."
     },
     "several_hubs": {
-      "message": "Several hubs are set up: choose one with config_entry_id."
+      "message": "Several hubs are set up: choose one under Hub."
+    },
+    "invalid_auth": {
+      "message": "The hub refused the user name or password. Sign in to the hub again under Settings › Devices & services."
+    },
+    "command_failed": {
+      "message": "The hub didn’t carry out the command: {error}"
     }
   },
   "services": {
@@ -111,7 +117,7 @@
       "fields": {
         "action_id": {
           "name": "Action ID",
-          "description": "The action’s ID on the hub, for example 05."
+          "description": "The action’s ID on the hub, for example 05. In YAML, put it in quotes: \"05\"."
         },
         "config_entry_id": {
           "name": "Hub",

@@ -11,7 +11,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_USERNAME = "user"
 DEFAULT_ASSUME_AFTER = 90  # seconds; the hub can take minutes to report that a shutter reached its end position
 MIN_ASSUME_AFTER = 20
-MAX_ASSUME_AFTER = 600
+MAX_ASSUME_AFTER = 300
 
 DEFAULT_SCAN_INTERVAL = 15  # minutes between reads while nothing moves
 MIN_SCAN_INTERVAL = 1

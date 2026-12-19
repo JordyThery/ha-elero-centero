@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -20,6 +20,18 @@ from custom_components.elero_centero.diagnostics import async_get_config_entry_d
 from .conftest import HOST, PASSWORD
 
 DATA = {CONF_HOST: HOST, CONF_USERNAME: "user", CONF_PASSWORD: PASSWORD}
+
+
+def device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
+    """A device by its identifier (device_registry.async_get_device is deprecated in newer releases)."""
+    registry = dr.async_get(hass)
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        for dev in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if (DOMAIN, identifier) in dev.identifiers:
+                return dev
+    return None
+
+
 NAMES = {"01": "Side", "02": "Front", "03": "Sliding door", "04": "Kitchen"}
 
 
@@ -87,10 +99,8 @@ async def test_same_hub_twice(hass: HomeAssistant, hub):
 
 async def test_devices(hass: HomeAssistant, hub):
     entry = await setup_entry(hass)
-    devices = dr.async_get(hass)
-    hub_device = devices.async_get_device(identifiers={(DOMAIN, HOST)})
-    assert hub_device.name == "Elero Centero Home"
-    side = devices.async_get_device(identifiers={(DOMAIN, f"{HOST}_01")})
+    assert device(hass, HOST).name == "Elero Centero Home"
+    side = device(hass, f"{HOST}_01")
     assert side.name == "Side"
     entity = er.async_get(hass).async_get("cover.side")
     assert entity.unique_id == f"{HOST}_01"
@@ -195,6 +205,65 @@ async def test_number_of_reads(hass: HomeAssistant, hub, freezer):
     assert await run(30 * 60) == 2  # idle again, though the hub still says "moving down"
 
 
+async def test_hub_down_mid_move_uses_idle_pace(hass: HomeAssistant, hub, freezer):
+    entry = await setup_entry(hass)
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.update_interval == timedelta(seconds=10)
+    hub.down = True
+    before = hub.reads
+    attempts = 0
+    for _ in range(3600):
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    attempts = entry.runtime_data.update_interval
+    assert attempts == timedelta(minutes=15)
+    assert hub.reads == before  # the fake counts only answered reads
+
+
+async def test_stale_movement_after_restart(hass: HomeAssistant, hub):
+    """The hub still says "moving down" from long ago: no read burst and no "closing" after a restart."""
+    hub.set("04", 0x0B)
+    entry = await setup_entry(hass)
+    state = hass.states.get("cover.kitchen")
+    assert state.state == "closed"
+    assert state.attributes["assumed_state"] is True
+    assert entry.runtime_data.update_interval == timedelta(minutes=15)
+
+
+async def test_stop_with_a_lingering_moving_report(hass: HomeAssistant, hub, freezer):
+    """If the hub keeps reporting a movement after a stop, the shutter counts as stopped part way."""
+    await setup_entry(hass)
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    await hass.services.async_call("cover", "stop_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    hub.set("04", 0x0B)  # the hub didn't register the stop
+    for _ in range(20):
+        freezer.tick(timedelta(seconds=10))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    state = hass.states.get("cover.kitchen")
+    assert state.state == "open"  # part way, not "closed"
+    assert state.attributes["assumed_state"] is True
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("cover.kitchen").state == "closing"
+
+
+async def test_command_with_wrong_password_starts_reauth(hass: HomeAssistant, hub):
+    await setup_entry(hass)
+    hub.password = "changed"
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call("cover", "open_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    assert err.value.translation_key == "invalid_auth"
+    await hass.async_block_till_done()
+    assert [f["context"]["source"] for f in hass.config_entries.flow.async_progress()] == ["reauth"]
+
+
 async def test_movement_seen_in_a_read(hass: HomeAssistant, hub, freezer):
     """A shutter moved from the Centero app counts from the read that first sees it moving, not the hub's clock."""
     entry = await setup_entry(hass)
@@ -272,7 +341,25 @@ async def test_reconfigure_keeps_password_and_follows_new_address(hass: HomeAssi
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert entry.data == {CONF_HOST: "192.0.2.11", CONF_USERNAME: "user", CONF_PASSWORD: PASSWORD}
-    assert entry.unique_id == "192.0.2.11"
+    await hass.async_block_till_done()
+    # same entry, entities and devices: nothing duplicated, nothing left unavailable
+    assert entry.unique_id == HOST
+    covers = [e.entity_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)]
+    assert sorted(covers) == ["cover.front", "cover.kitchen", "cover.side", "cover.sliding_door"]
+    assert hass.states.get("cover.side").state == "open"
+
+
+async def test_reconfigure_to_an_address_in_use(hass: HomeAssistant, hub):
+    entry = await setup_entry(hass)
+    other = MockConfigEntry(domain=DOMAIN, unique_id="192.0.2.20", data={**DATA, CONF_HOST: "192.0.2.20"})
+    other.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.0.2.20", CONF_USERNAME: "user", CONF_PASSWORD: ""}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == HOST
 
 
 async def test_options(hass: HomeAssistant, hub):
@@ -298,8 +385,7 @@ async def test_options(hass: HomeAssistant, hub):
         CONF_ASSUME_AFTER: 60,
     }
     assert entry.runtime_data.update_interval == timedelta(minutes=5)
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"{HOST}_01")})
-    assert device.name == "Side window"
+    assert device(hass, f"{HOST}_01").name == "Side window"
     assert hass.states.get("cover.side").state == "open"  # the entity ID stays
 
 
@@ -307,6 +393,62 @@ async def test_run_action(hass: HomeAssistant, hub):
     await setup_entry(hass)
     await hass.services.async_call(DOMAIN, "run_action", {"action_id": "05"}, blocking=True)
     assert hub.commands == [("action", "05")]
+
+
+async def test_run_action_unquoted_id(hass: HomeAssistant, hub):
+    await setup_entry(hass)
+    await hass.services.async_call(DOMAIN, "run_action", {"action_id": 5}, blocking=True)
+    assert hub.commands == [("action", "05")]
+
+
+async def test_run_action_with_several_hubs(hass: HomeAssistant, hub):
+    first = await setup_entry(hass)
+    second = MockConfigEntry(domain=DOMAIN, unique_id="192.0.2.20", data={**DATA, CONF_HOST: "192.0.2.20"})
+    second.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "run_action", {"action_id": "05"}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "run_action", {"action_id": "05", "config_entry_id": first.entry_id}, blocking=True
+    )
+    assert hub.commands == [("action", "05")]
+
+
+async def test_remove_a_shutter_the_hub_forgot(hass: HomeAssistant, hub, freezer, hass_ws_client):
+    entry = await setup_entry(hass)
+    assert await async_setup_component(hass, "config", {})
+    client = await hass_ws_client(hass)
+    kitchen = device(hass, f"{HOST}_04")
+    await client.send_json_auto_id(
+        {
+            "type": "config/device_registry/remove_config_entry",
+            "config_entry_id": entry.entry_id,
+            "device_id": kitchen.id,
+        }
+    )
+    assert not (await client.receive_json())["success"]  # the hub still reports it
+    del hub.states["04"]
+    freezer.tick(timedelta(minutes=15))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    await client.send_json_auto_id(
+        {
+            "type": "config/device_registry/remove_config_entry",
+            "config_entry_id": entry.entry_id,
+            "device_id": kitchen.id,
+        }
+    )
+    assert (await client.receive_json())["success"]
+    hub_device = device(hass, HOST)
+    await client.send_json_auto_id(
+        {
+            "type": "config/device_registry/remove_config_entry",
+            "config_entry_id": entry.entry_id,
+            "device_id": hub_device.id,
+        }
+    )
+    assert not (await client.receive_json())["success"]
 
 
 async def test_run_action_without_hub(hass: HomeAssistant, hub):
