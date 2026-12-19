@@ -31,7 +31,6 @@ class CenteroEntity(CoordinatorEntity[CenteroCoordinator]):
             name=shutter_name(coordinator, address),
             manufacturer="Elero",
             model="Roller shutter",
-            via_device=hub_identifier(coordinator),
         )
 
     @property

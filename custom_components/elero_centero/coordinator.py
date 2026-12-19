@@ -118,7 +118,7 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         except CenteroError as err:
             raise HomeAssistantError(str(err)) from err
         self._moving_since[address] = time.time()
-        self._schedule_refresh()
+        self._refresh_after_command()
 
     async def async_run_action(self, action_id: str) -> None:
         try:
@@ -128,9 +128,9 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             raise HomeAssistantError(str(err)) from err
         except CenteroError as err:
             raise HomeAssistantError(str(err)) from err
-        self._schedule_refresh()
+        self._refresh_after_command()
 
-    def _schedule_refresh(self) -> None:
+    def _refresh_after_command(self) -> None:
         if self._refresh_task and not self._refresh_task.done():
             self._refresh_task.cancel()
         self._refresh_task = self.config_entry.async_create_background_task(

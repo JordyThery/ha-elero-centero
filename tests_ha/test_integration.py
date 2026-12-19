@@ -92,7 +92,6 @@ async def test_devices(hass: HomeAssistant, hub):
     assert hub_device.name == "Elero Centero Home"
     side = devices.async_get_device(identifiers={(DOMAIN, f"{HOST}_01")})
     assert side.name == "Side"
-    assert side.via_device_id == hub_device.id
     entity = er.async_get(hass).async_get("cover.side")
     assert entity.unique_id == f"{HOST}_01"
     assert entity.config_entry_id == entry.entry_id
@@ -171,6 +170,29 @@ async def test_polling_pace(hass: HomeAssistant, hub, freezer):
     await coordinator.async_refresh()
     assert coordinator.update_interval == timedelta(minutes=15)
     assert hass.states.get("cover.kitchen").state == "closed"
+
+
+async def test_number_of_reads(hass: HomeAssistant, hub, freezer):
+    """The hub is a small device: count every read over time, idle and after a command."""
+    await setup_entry(hass)
+
+    async def run(seconds: int) -> int:
+        before = hub.reads
+        for _ in range(seconds):
+            freezer.tick(timedelta(seconds=1))
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+        return hub.reads - before
+
+    assert await run(30 * 60) == 2  # idle: every 15 minutes
+
+    await hass.services.async_call(
+        "cover", "close_cover", {"entity_id": ["cover.kitchen", "cover.sliding_door"]}, blocking=True
+    )
+    # two shutters at once: one read after the commands, every 5 s up to 90 s, every 30 s up to 6 minutes
+    reads = await run(7 * 60)
+    assert 25 <= reads <= 32
+    assert await run(30 * 60) == 2  # idle again, though the hub still says "moving down"
 
 
 async def test_movement_seen_in_a_read(hass: HomeAssistant, hub, freezer):
