@@ -18,7 +18,7 @@ Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway)
 - `custom_components/elero_centero/`
   - `model.py`: the hub’s answers (`{XC_SUC}…`, `{"XC_ERR":…}`), the Elero status codes and `Shutter`. No Home Assistant imports.
   - `api.py`: `GetStates`, `SendSC` (type `ER`) and `doAction` over `http://<hub>/command`. No Home Assistant imports.
-  - `coordinator.py`: reads every 15 seconds, every 5 while a shutter moves, again 1.5 seconds after a command, and the assumed end position.
+  - `coordinator.py`: reads every 15 minutes while idle (option, 1–60), 1.5 seconds after a command, every 5 seconds while a shutter moves, every 30 seconds after the assumed end position until the hub reports it (up to 6 minutes); the assumed end position. Movement times use Home Assistant’s clock, not the hub’s `ts`.
   - `__init__.py` (the `run_action` service), `config_flow.py` (connect, names, re-authentication, reconfigure, options), `cover.py`, `entity.py`, `diagnostics.py`, and `brand/` (the icon, shown from Home Assistant 2026.3).
 - `tests/`: the client and parsing against a local fake hub, without Home Assistant.
 - `tests_ha/`: the integration inside Home Assistant (`pytest-homeassistant-custom-component`) with an in-memory fake hub.
@@ -35,6 +35,8 @@ Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway)
 - Not verified yet: whether a shutter moved with the remote shows up in `GetStates`, and the codes for intermediate and ventilation positions (use `doAction` with an action stored on the hub instead).
 
 ## Rules
+
+- **Go easy on the hub.** It’s a small device: Jordy chose a 15-minute idle read (Dec 2026). Don’t poll faster while idle; only the shutters he moves from Home Assistant, Apple Home or, in emergencies, the Centero app need to show up.
 
 - **Never type Jordy’s hub password.** He runs requests that need it himself.
 - **Live tests only on the back shutters** (addresses 03 and 04), never the front or side ones (01 and 02), and always back to how they were.

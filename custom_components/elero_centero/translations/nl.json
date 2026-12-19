@@ -69,7 +69,7 @@
     "step": {
       "init": {
         "title": "Opties voor Elero Centero",
-        "description": "De namen van je rolluiken, en wanneer een beweging als afgerond telt.",
+        "description": "De namen van je rolluiken, hoe vaak de hub uitgelezen wordt, en wanneer een beweging als afgerond telt.",
         "data": {
           "shutter_01": "Rolluik 01",
           "shutter_02": "Rolluik 02",
@@ -86,9 +86,11 @@
           "shutter_0d": "Rolluik 0D",
           "shutter_0e": "Rolluik 0E",
           "shutter_0f": "Rolluik 0F",
+          "scan_interval": "De hub uitlezen om de",
           "assume_after": "Eindpositie aannemen na"
         },
         "data_description": {
+          "scan_interval": "Hoe vaak de integratie de hub naar de toestand van de rolluiken vraagt zolang er geen beweegt. Na een opdracht leest ze vaker, tot de hub de eindpositie meldt.",
           "assume_after": "De hub meldt soms pas na enkele minuten dat een rolluik helemaal open of dicht is. Na zoveel seconden bewegen toont het rolluik als open of dicht, tot de hub de echte positie meldt."
         }
       }

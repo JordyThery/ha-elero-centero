@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.elero_centero.const import CONF_ASSUME_AFTER, CONF_NAMES, DOMAIN
+from custom_components.elero_centero.const import CONF_ASSUME_AFTER, CONF_NAMES, CONF_SCAN_INTERVAL, DOMAIN
 from custom_components.elero_centero.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import HOST, PASSWORD
@@ -28,7 +28,7 @@ async def setup_entry(hass: HomeAssistant, options=None) -> MockConfigEntry:
         domain=DOMAIN,
         unique_id=HOST,
         data=DATA,
-        options=options if options is not None else {CONF_NAMES: NAMES, CONF_ASSUME_AFTER: 90},
+        options=options if options is not None else {CONF_NAMES: NAMES, CONF_SCAN_INTERVAL: 15, CONF_ASSUME_AFTER: 90},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -49,7 +49,11 @@ async def test_config_flow(hass: HomeAssistant, hub):
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == DATA
-    assert result["options"] == {CONF_NAMES: {"01": "Side", "03": "Sliding door"}, CONF_ASSUME_AFTER: 90}
+    assert result["options"] == {
+        CONF_NAMES: {"01": "Side", "03": "Sliding door"},
+        CONF_SCAN_INTERVAL: 15,
+        CONF_ASSUME_AFTER: 90,
+    }
     await hass.async_block_till_done()
     assert hass.states.get("cover.side").state == "open"
     assert hass.states.get("cover.sliding_door").state == "closed"
@@ -135,7 +139,7 @@ async def test_assumed_end_position(hass: HomeAssistant, hub, freezer):
 
     # then the hub reports the real end position
     hub.set("04", 0x02)
-    freezer.tick(timedelta(seconds=15))
+    freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     state = hass.states.get("cover.kitchen")
@@ -144,27 +148,57 @@ async def test_assumed_end_position(hass: HomeAssistant, hub, freezer):
     assert state.attributes["elero_status"] == "bottom"
 
 
-async def test_polls_faster_while_moving(hass: HomeAssistant, hub, freezer):
+async def test_polling_pace(hass: HomeAssistant, hub, freezer):
     entry = await setup_entry(hass)
     coordinator = entry.runtime_data
-    assert coordinator.update_interval == timedelta(seconds=15)
+    assert coordinator.update_interval == timedelta(minutes=15)
+
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.kitchen"}, blocking=True)
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert coordinator.update_interval == timedelta(seconds=5)  # moving
+
+    freezer.tick(timedelta(seconds=100))
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(seconds=30)  # assumed closed, waiting for the hub
+
+    freezer.tick(timedelta(seconds=300))
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(minutes=15)  # gave up waiting: back to the idle pace
+
+    hub.set("04", 0x02)
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(minutes=15)
+    assert hass.states.get("cover.kitchen").state == "closed"
+
+
+async def test_movement_seen_in_a_read(hass: HomeAssistant, hub, freezer):
+    """A shutter moved from the Centero app counts from the read that first sees it moving, not the hub's clock."""
+    entry = await setup_entry(hass)
+    coordinator = entry.runtime_data
     hub.set("02", 0x0A)
+    hub.updated["02"] = 0  # the hub's clock is far off
     await coordinator.async_refresh()
     assert coordinator.update_interval == timedelta(seconds=5)
-    freezer.tick(timedelta(seconds=120))
-    await coordinator.async_refresh()  # still "moving", but longer than 90 s: back to the normal pace
-    assert coordinator.update_interval == timedelta(seconds=15)
+    assert hass.states.get("cover.front").state == "opening"
+    freezer.tick(timedelta(seconds=95))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    state = hass.states.get("cover.front")
+    assert state.state == "open"
+    assert state.attributes["assumed_state"] is True
 
 
 async def test_hub_unreachable_then_back(hass: HomeAssistant, hub, freezer):
     await setup_entry(hass)
     hub.down = True
-    freezer.tick(timedelta(seconds=15))
+    freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("cover.side").state == "unavailable"
     hub.down = False
-    freezer.tick(timedelta(seconds=15))
+    freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("cover.side").state == "open"
@@ -189,7 +223,7 @@ async def test_setup_retries_when_hub_is_down(hass: HomeAssistant, hub):
 async def test_wrong_password_starts_reauth(hass: HomeAssistant, hub, freezer):
     entry = await setup_entry(hass)
     hub.password = "changed"
-    freezer.tick(timedelta(seconds=15))
+    freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress()
@@ -230,6 +264,7 @@ async def test_options(hass: HomeAssistant, hub):
             "shutter_02": "Front",
             "shutter_03": "",
             "shutter_04": "Kitchen",
+            CONF_SCAN_INTERVAL: 5,
             CONF_ASSUME_AFTER: 60,
         },
     )
@@ -237,8 +272,10 @@ async def test_options(hass: HomeAssistant, hub):
     await hass.async_block_till_done()
     assert entry.options == {
         CONF_NAMES: {"01": "Side window", "02": "Front", "04": "Kitchen"},
+        CONF_SCAN_INTERVAL: 5,
         CONF_ASSUME_AFTER: 60,
     }
+    assert entry.runtime_data.update_interval == timedelta(minutes=5)
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"{HOST}_01")})
     assert device.name == "Side window"
     assert hass.states.get("cover.side").state == "open"  # the entity ID stays
@@ -259,7 +296,7 @@ async def test_run_action_without_hub(hass: HomeAssistant, hub):
 async def test_new_shutter_appears(hass: HomeAssistant, hub, freezer):
     await setup_entry(hass)
     hub.set("05", 0x01)
-    freezer.tick(timedelta(seconds=15))
+    freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("cover.shutter_05").state == "open"

@@ -16,11 +16,14 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import CenteroAuthError, CenteroClient, CenteroError
 from .const import (
     CONF_ASSUME_AFTER,
+    CONF_SCAN_INTERVAL,
+    CONFIRM_SCAN_INTERVAL,
+    CONFIRM_WINDOW,
     DEFAULT_ASSUME_AFTER,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MOVING_SCAN_INTERVAL,
     REFRESH_AFTER_COMMAND,
-    SCAN_INTERVAL,
 )
 from .model import Movement, Shutter
 
@@ -30,7 +33,11 @@ _MOVING = (Movement.OPENING, Movement.CLOSING)
 
 
 class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
-    """Keeps the shutters' states in sync: every 15 seconds, every 5 while one moves."""
+    """Keeps the shutters' states in sync.
+
+    The hub is a small device, so it's read rarely while nothing moves (every 15 minutes by default) and often
+    only right after a movement starts, until it reports where the shutter stopped.
+    """
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: CenteroClient) -> None:
         super().__init__(
@@ -38,16 +45,21 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(seconds=SCAN_INTERVAL),
+            update_interval=timedelta(minutes=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
         )
         self.client = client
-        # When this integration last sent a command per shutter (Unix time), for the assumed end position.
-        self._commanded: dict[str, float] = {}
+        # Since when each moving shutter moves, by Home Assistant's clock (not the hub's): the time of the command,
+        # or when a read first saw it moving.
+        self._moving_since: dict[str, float] = {}
         self._refresh_task: asyncio.Task | None = None
 
     @property
     def assume_after(self) -> int:
         return int(self.config_entry.options.get(CONF_ASSUME_AFTER, DEFAULT_ASSUME_AFTER))
+
+    @property
+    def idle_interval(self) -> timedelta:
+        return timedelta(minutes=int(self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
 
     async def _async_update_data(self) -> dict[str, Shutter]:
         try:
@@ -57,9 +69,27 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         except CenteroError as err:
             raise UpdateFailed(str(err)) from err
         now = time.time()
-        moving = any(s.movement in _MOVING and now - (s.updated or 0) < self.assume_after for s in shutters.values())
-        self.update_interval = timedelta(seconds=MOVING_SCAN_INTERVAL if moving else SCAN_INTERVAL)
+        for address, shutter in shutters.items():
+            if shutter.movement in _MOVING:
+                self._moving_since.setdefault(address, now)
+            else:
+                self._moving_since.pop(address, None)
+        self.update_interval = self._next_interval(shutters)
         return shutters
+
+    def _next_interval(self, shutters: dict[str, Shutter]) -> timedelta:
+        """Often while a shutter moves, less often while waiting for its end position, rarely otherwise."""
+        now = time.time()
+        interval = self.idle_interval
+        for address, shutter in shutters.items():
+            if shutter.movement not in _MOVING or address not in self._moving_since:
+                continue
+            age = now - self._moving_since[address]
+            if age < self.assume_after:
+                interval = min(interval, timedelta(seconds=MOVING_SCAN_INTERVAL))
+            elif age < max(CONFIRM_WINDOW, self.assume_after + CONFIRM_SCAN_INTERVAL):
+                interval = min(interval, timedelta(seconds=CONFIRM_SCAN_INTERVAL))
+        return interval
 
     def movement(self, address: str) -> tuple[Movement, bool]:
         """The shutter's movement, and whether it's assumed rather than reported.
@@ -73,7 +103,7 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
         movement = shutter.movement
         if movement not in _MOVING:
             return movement, False
-        started = max(filter(None, (shutter.updated, self._commanded.get(address))), default=None)
+        started = self._moving_since.get(address)
         if started is None or time.time() - started < self.assume_after:
             return movement, False
         return (Movement.OPEN if movement is Movement.OPENING else Movement.CLOSED), True
@@ -87,7 +117,7 @@ class CenteroCoordinator(DataUpdateCoordinator[dict[str, Shutter]]):
             raise HomeAssistantError(str(err)) from err
         except CenteroError as err:
             raise HomeAssistantError(str(err)) from err
-        self._commanded[address] = time.time()
+        self._moving_since[address] = time.time()
         self._schedule_refresh()
 
     async def async_run_action(self, action_id: str) -> None:

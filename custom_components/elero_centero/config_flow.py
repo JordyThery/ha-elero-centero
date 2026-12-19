@@ -16,11 +16,15 @@ from .api import CenteroAuthError, CenteroClient, CenteroError
 from .const import (
     CONF_ASSUME_AFTER,
     CONF_NAMES,
+    CONF_SCAN_INTERVAL,
     DEFAULT_ASSUME_AFTER,
+    DEFAULT_SCAN_INTERVAL,
     DEFAULT_USERNAME,
     DOMAIN,
     MAX_ASSUME_AFTER,
+    MAX_SCAN_INTERVAL,
     MIN_ASSUME_AFTER,
+    MIN_SCAN_INTERVAL,
 )
 from .model import Shutter
 
@@ -110,6 +114,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
                 data=self._data,
                 options={
                     CONF_NAMES: _names_from(user_input, self._addresses),
+                    CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
                     CONF_ASSUME_AFTER: DEFAULT_ASSUME_AFTER,
                 },
             )
@@ -173,12 +178,25 @@ class CenteroOptionsFlow(OptionsFlow):
             return self.async_create_entry(
                 data={
                     CONF_NAMES: _names_from(user_input, addresses),
+                    CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     CONF_ASSUME_AFTER: int(user_input[CONF_ASSUME_AFTER]),
                 }
             )
         names = self.config_entry.options.get(CONF_NAMES, {})
         schema = {
             **_names_schema(addresses, names),
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL,
+                    max=MAX_SCAN_INTERVAL,
+                    step=1,
+                    unit_of_measurement="min",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
             vol.Required(
                 CONF_ASSUME_AFTER,
                 default=self.config_entry.options.get(CONF_ASSUME_AFTER, DEFAULT_ASSUME_AFTER),
