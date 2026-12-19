@@ -34,7 +34,8 @@ Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway)
 - Positions are saved in the motor with an Elero remote (DOWN + STOP for shadow, UP + STOP for air); the hub and the Centero app can only call them up. Shadow positions: Schuifdeur and Zijkant (both confirmed; hub action 16 = `010B` is Zijkant’s); Vooraan and Keuken none.
 - `XC_FNC=GetAll` returns the hub’s groups, timers (TASK), stored actions (ACTION, `code` = address + command) and IR events. Jordy’s hub timers exist (05:15, 22:00, …) but all groups are inactive (Dec 2026). The answer can hold hub settings: never commit it.
 - The hub sends no UDP status messages to port 1902, so there is no push: polling only.
-- Not verified yet: whether a shutter moved with the remote shows up in `GetStates`, what the hub reports once a shutter reaches its shadow position, and the code for the ventilation (air) position.
+- After a shadow command the hub reports `0B`/`0A` and then `03` (intermediate) within 20–30 seconds (Schuifdeur and Zijkant, 19 Dec 2026). The cover then reads “open” with `elero_status: intermediate`; Home Assistant has no partly-open state.
+- Not verified yet: whether a shutter moved with the remote shows up in `GetStates`, and the code for the ventilation (air) position.
 - Reconfigure keeps the entry’s unique ID (the first address), so entity and device IDs never change with the IP address.
 
 ## Rules
