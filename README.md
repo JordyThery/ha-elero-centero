@@ -6,6 +6,7 @@
 
 *Your Elero roller shutters in Home Assistant, through the Elero Centero Home hub.*
 
+[![Latest release](https://img.shields.io/github/v/release/JordyThery/ha-elero-centero?label=release)](https://github.com/JordyThery/ha-elero-centero/releases/latest)
 [![HACS: custom repository](https://img.shields.io/badge/HACS-custom-orange)](https://hacs.xyz/docs/faq/custom_repositories)
 ![Home Assistant 2025.3+](https://img.shields.io/badge/Home%20Assistant-2025.3%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
