@@ -156,7 +156,7 @@ async def test_polling_pace(hass: HomeAssistant, hub, freezer):
     freezer.tick(timedelta(seconds=2))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert coordinator.update_interval == timedelta(seconds=5)  # moving
+    assert coordinator.update_interval == timedelta(seconds=10)  # moving
 
     freezer.tick(timedelta(seconds=100))
     await coordinator.async_refresh()
@@ -189,9 +189,9 @@ async def test_number_of_reads(hass: HomeAssistant, hub, freezer):
     await hass.services.async_call(
         "cover", "close_cover", {"entity_id": ["cover.kitchen", "cover.sliding_door"]}, blocking=True
     )
-    # two shutters at once: one read after the commands, every 5 s up to 90 s, every 30 s up to 6 minutes
+    # two shutters at once: one read after the commands, every 10 s up to 90 s, every 30 s up to 6 minutes
     reads = await run(7 * 60)
-    assert 25 <= reads <= 32
+    assert 15 <= reads <= 20, reads
     assert await run(30 * 60) == 2  # idle again, though the hub still says "moving down"
 
 
@@ -202,7 +202,7 @@ async def test_movement_seen_in_a_read(hass: HomeAssistant, hub, freezer):
     hub.set("02", 0x0A)
     hub.updated["02"] = 0  # the hub's clock is far off
     await coordinator.async_refresh()
-    assert coordinator.update_interval == timedelta(seconds=5)
+    assert coordinator.update_interval == timedelta(seconds=10)
     assert hass.states.get("cover.front").state == "opening"
     freezer.tick(timedelta(seconds=95))
     await coordinator.async_refresh()

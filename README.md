@@ -16,7 +16,7 @@ A Home Assistant integration for **Elero** roller shutters taught in to an **Ele
 
 - **One cover per shutter**, each as its own device: open, close and stop, from Home Assistant, scripts, automations and Apple Home (through Home Assistant’s HomeKit Bridge).
 - **The shutters’ real state.** The hub reports whether a shutter is at the top or bottom, moving up or down, or stopped in between.
-- **Gentle on the hub.** While nothing moves, the hub is read every 15 minutes (adjustable). Right after a command, it’s read every few seconds until the hub reports where the shutter stopped.
+- **Gentle on the hub.** While nothing moves, the hub is read every 15 minutes (adjustable). Right after a command, it’s read every 10 seconds until the hub reports where the shutter stopped.
 - **Assumed end position.** The hub can take a few minutes to hear that a shutter reached the top or bottom. After a set time of moving (90 seconds by default), the shutter shows as open or closed, marked as assumed, until the hub reports its real position.
 - **New shutters appear by themselves** once you teach them in to the hub.
 - **Run a hub action** (`elero_centero.run_action`): runs an action stored on the hub, for example an intermediate position you set up in the Centero app.
@@ -48,7 +48,7 @@ The integration only reads the hub and sends open, close and stop to a shutter w
 Only the hub, on your local network, over HTTP:
 
 - A read every 15 minutes while nothing moves (1 to 60 minutes, under **Configure**). A shutter moved from the Centero app or the hub’s own timers shows up at the next read.
-- After a command: a read every 5 seconds until the assumed end position, then every 30 seconds until the hub reports the end position, for up to 6 minutes. About 30 reads per movement.
+- After a command: a read every 10 seconds until the assumed end position, then every 30 seconds until the hub reports the end position, for up to 6 minutes. About 10 to 20 reads per movement, depending on how soon the hub reports it; shutters moving at the same time share the reads.
 - One request per command.
 
 The hub takes its user name and password in the address of each request: that’s how the hub works, and why it should stay on a network you trust. Errors and logs never show that address.
