@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .api import CenteroClient
@@ -66,6 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: CenteroConfigEntry) -> b
         session=async_get_clientsession(hass),
     )
     coordinator = CenteroCoordinator(hass, entry, client)
+    await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
@@ -89,6 +91,11 @@ async def _async_reload(hass: HomeAssistant, entry: CenteroConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: CenteroConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: CenteroConfigEntry) -> None:
+    """Delete the stored shadow movements with the entry."""
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
 
 
 async def async_remove_config_entry_device(

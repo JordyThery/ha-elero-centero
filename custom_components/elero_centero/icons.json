@@ -2,7 +2,7 @@
   "entity": {
     "button": {
       "shadow_position": {
-        "default": "mdi:weather-sunny"
+        "default": "mdi:roller-shade"
       }
     }
   },

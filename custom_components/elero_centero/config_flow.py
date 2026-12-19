@@ -179,7 +179,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
 class CenteroOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         coordinator = getattr(self.config_entry, "runtime_data", None)
-        known = set(self.config_entry.options.get(CONF_NAMES, {}))
+        known = set(self.config_entry.options.get(CONF_NAMES, {})) | set(self.config_entry.options.get(CONF_SHADOW, []))
         if coordinator is not None and coordinator.data:
             known |= set(coordinator.data)
         addresses = sorted(known)
@@ -197,7 +197,9 @@ class CenteroOptionsFlow(OptionsFlow):
             **_names_schema(addresses, names),
             vol.Optional(CONF_SHADOW, default=self.config_entry.options.get(CONF_SHADOW, [])): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[selector.SelectOptionDict(value=a, label=names.get(a) or a) for a in addresses],
+                    options=[
+                        selector.SelectOptionDict(value=a, label=names.get(a) or f"Shutter {a}") for a in addresses
+                    ],
                     multiple=True,
                     mode=selector.SelectSelectorMode.LIST,
                 )

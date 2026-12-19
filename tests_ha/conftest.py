@@ -23,6 +23,7 @@ class FakeHub:
         self.down = False  # the hub can't be reached
         self.commands: list[tuple[str, str]] = []
         self.reads = 0
+        self.hold_reads = None  # an asyncio.Event: reads take their snapshot, then wait for it
 
     def set(self, address, status):
         self.states[address] = status
@@ -48,10 +49,13 @@ class FakeHub:
             async def get_shutters(self):
                 self._check()
                 hub.reads += 1
-                return {
+                snapshot = {
                     a: Shutter(address=a, sid=f"{i:02X}", status=s, updated=hub.updated[a])
                     for i, (a, s) in enumerate(sorted(hub.states.items()), start=1)
                 }
+                if hub.hold_reads is not None:
+                    await hub.hold_reads.wait()
+                return snapshot
 
             async def open(self, address):
                 self._check()
@@ -71,7 +75,8 @@ class FakeHub:
             async def shadow(self, address):
                 self._check()
                 hub.commands.append(("shadow", address))
-                hub.set(address, 0x0B)  # from the top, the shutter moves down to its shadow position
+                # from the bottom the shutter moves up to its shadow position, otherwise down
+                hub.set(address, 0x0A if hub.states[address] == 0x02 else 0x0B)
 
             async def run_action(self, action_id):
                 self._check()

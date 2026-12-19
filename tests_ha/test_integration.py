@@ -1,5 +1,6 @@
 """The integration inside Home Assistant."""
 
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -545,3 +546,93 @@ async def test_shadow_button_follows_the_option(hass: HomeAssistant, hub):
     assert registry.async_get("button.side_shadow_position") is None
     assert hass.states.get("button.side_shadow_position") is None
     assert hass.states.get("button.sliding_door_shadow_position") is not None
+
+
+SHADOW_OPTIONS = {CONF_NAMES: NAMES, CONF_SHADOW: ["03"], CONF_SCAN_INTERVAL: 15, CONF_ASSUME_AFTER: 90}
+
+
+async def tick(hass: HomeAssistant, freezer, seconds: int, step: int = 10) -> None:
+    for _ in range(seconds // step):
+        freezer.tick(timedelta(seconds=step))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+
+async def press_shadow(hass: HomeAssistant) -> None:
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.sliding_door_shadow_position"}, blocking=True
+    )
+
+
+async def test_shadow_from_the_bottom(hass: HomeAssistant, hub, freezer):
+    await setup_entry(hass, SHADOW_OPTIONS)  # 03 is at the bottom
+    await press_shadow(hass)
+    await tick(hass, freezer, 10)
+    assert hass.states.get("cover.sliding_door").state == "opening"
+    await tick(hass, freezer, 100)
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "open"
+    assert state.attributes["assumed_state"] is True
+
+
+async def test_shadow_survives_a_reload(hass: HomeAssistant, hub, freezer):
+    hub.set("03", 0x01)
+    entry = await setup_entry(hass, SHADOW_OPTIONS)
+    await press_shadow(hass)
+    await tick(hass, freezer, 120)
+    assert hass.states.get("cover.sliding_door").state == "open"
+    await tick(hass, freezer, 2, step=1)  # let the stored shadow movement be written
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "open"  # still part way, not "closed"
+    assert state.attributes["assumed_state"] is True
+
+
+async def test_shadow_target_dropped_when_moved_elsewhere(hass: HomeAssistant, hub, freezer):
+    hub.set("03", 0x02)
+    await setup_entry(hass, SHADOW_OPTIONS)
+    await press_shadow(hass)
+    await tick(hass, freezer, 120)
+    assert hass.states.get("cover.sliding_door").state == "open"
+    hub.set("03", 0x0B)  # closed from the Centero app: a new movement with a new hub timestamp
+    await tick(hass, freezer, 15 * 60, step=60)
+    await tick(hass, freezer, 120)
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "closed"
+    assert state.attributes["assumed_state"] is True
+
+
+async def test_command_during_a_read_keeps_its_target(hass: HomeAssistant, hub, freezer):
+    hub.set("03", 0x01)
+    entry = await setup_entry(hass, SHADOW_OPTIONS)
+    hub.hold_reads = asyncio.Event()
+    read = hass.async_create_task(entry.runtime_data.async_refresh())
+    await asyncio.sleep(0)  # the read takes its snapshot (03 at the top) and is still on its way
+    await press_shadow(hass)
+    hub.hold_reads.set()
+    hub.hold_reads = None
+    await read
+    await tick(hass, freezer, 120)
+    state = hass.states.get("cover.sliding_door")
+    assert state.state == "open"  # part way, not "closed"
+    assert state.attributes["assumed_state"] is True
+
+
+async def test_options_save_while_the_hub_is_down(hass: HomeAssistant, hub):
+    hub.down = True
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=HOST,
+        data=DATA,
+        options={CONF_NAMES: {"01": "Side"}, CONF_SHADOW: ["03"], CONF_SCAN_INTERVAL: 15, CONF_ASSUME_AFTER: 90},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"shutter_01": "Side", CONF_SHADOW: [], CONF_SCAN_INTERVAL: 20, CONF_ASSUME_AFTER: 90}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_SHADOW] == []
