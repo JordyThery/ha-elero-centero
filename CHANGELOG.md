@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — unreleased
+## 1.1.0 — 2026-12-19
 
 - **Shadow position** button for shutters that have a shadow position saved in their motor. Choose them under **Configure**.
 - A shutter on its way to its shadow position shows as open (assumed) instead of closed once its end position is assumed, also after a restart.
