@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the Elero Centero Home",
+        "description": "Enter the hub’s IP address and the user name and password set in the Centero app. Give the hub a fixed IP address in your router.",
+        "data": {
+          "host": "IP address",
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "For example 192.168.0.50.",
+          "username": "Usually user.",
+          "password": "Leave empty if the hub has no password."
+        }
+      },
+      "names": {
+        "title": "Name your shutters",
+        "description": "The hub reports {count} shutters by address. Give each one a name, for example the room or window. You can change the names later under Configure.",
+        "data": {
+          "shutter_01": "Shutter 01",
+          "shutter_02": "Shutter 02",
+          "shutter_03": "Shutter 03",
+          "shutter_04": "Shutter 04",
+          "shutter_05": "Shutter 05",
+          "shutter_06": "Shutter 06",
+          "shutter_07": "Shutter 07",
+          "shutter_08": "Shutter 08",
+          "shutter_09": "Shutter 09",
+          "shutter_0a": "Shutter 0A",
+          "shutter_0b": "Shutter 0B",
+          "shutter_0c": "Shutter 0C",
+          "shutter_0d": "Shutter 0D",
+          "shutter_0e": "Shutter 0E",
+          "shutter_0f": "Shutter 0F"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to the hub again",
+        "description": "The hub refused the user name or password. Enter them again.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the hub connection",
+        "description": "Leave the password empty to keep the current one.",
+        "data": {
+          "host": "IP address",
+          "username": "User name",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Can’t reach the hub at this address.",
+      "invalid_auth": "The hub refused the user name or password.",
+      "no_shutters": "The hub doesn’t report any Elero shutters."
+    },
+    "abort": {
+      "already_configured": "This hub is already set up.",
+      "reauth_successful": "Signed in again.",
+      "reconfigure_successful": "The connection was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Elero Centero options",
+        "description": "The names of your shutters, and when a movement counts as finished.",
+        "data": {
+          "shutter_01": "Shutter 01",
+          "shutter_02": "Shutter 02",
+          "shutter_03": "Shutter 03",
+          "shutter_04": "Shutter 04",
+          "shutter_05": "Shutter 05",
+          "shutter_06": "Shutter 06",
+          "shutter_07": "Shutter 07",
+          "shutter_08": "Shutter 08",
+          "shutter_09": "Shutter 09",
+          "shutter_0a": "Shutter 0A",
+          "shutter_0b": "Shutter 0B",
+          "shutter_0c": "Shutter 0C",
+          "shutter_0d": "Shutter 0D",
+          "shutter_0e": "Shutter 0E",
+          "shutter_0f": "Shutter 0F",
+          "assume_after": "Assume the end position after"
+        },
+        "data_description": {
+          "assume_after": "The hub can take minutes to report that a shutter reached the top or bottom. After this many seconds of moving, the shutter shows as open or closed until the hub reports its real position."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_hub": {
+      "message": "No Elero Centero hub is set up and running."
+    },
+    "several_hubs": {
+      "message": "Several hubs are set up: choose one with config_entry_id."
+    }
+  },
+  "services": {
+    "run_action": {
+      "name": "Run a hub action",
+      "description": "Runs an action stored on the Elero Centero Home, such as an intermediate position set up in the Centero app.",
+      "fields": {
+        "action_id": {
+          "name": "Action ID",
+          "description": "The action’s ID on the hub, for example 05."
+        },
+        "config_entry_id": {
+          "name": "Hub",
+          "description": "Only needed when several hubs are set up."
+        }
+      }
+    }
+  }
+}

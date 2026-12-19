@@ -1,0 +1,11 @@
+run_action:
+  fields:
+    action_id:
+      required: true
+      example: "05"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: elero_centero

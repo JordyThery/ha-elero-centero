@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Verbinden met de Elero Centero Home",
+        "description": "Vul het IP-adres van de hub in, en de gebruikersnaam en het wachtwoord uit de Centero-app. Geef de hub een vast IP-adres in je router.",
+        "data": {
+          "host": "IP-adres",
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        },
+        "data_description": {
+          "host": "Bijvoorbeeld 192.168.0.50.",
+          "username": "Meestal user.",
+          "password": "Laat leeg als de hub geen wachtwoord heeft."
+        }
+      },
+      "names": {
+        "title": "Geef je rolluiken een naam",
+        "description": "De hub meldt {count} rolluiken, elk met een adres. Geef ze een naam, bijvoorbeeld de kamer of het raam. Je kunt de namen later aanpassen via Configureren.",
+        "data": {
+          "shutter_01": "Rolluik 01",
+          "shutter_02": "Rolluik 02",
+          "shutter_03": "Rolluik 03",
+          "shutter_04": "Rolluik 04",
+          "shutter_05": "Rolluik 05",
+          "shutter_06": "Rolluik 06",
+          "shutter_07": "Rolluik 07",
+          "shutter_08": "Rolluik 08",
+          "shutter_09": "Rolluik 09",
+          "shutter_0a": "Rolluik 0A",
+          "shutter_0b": "Rolluik 0B",
+          "shutter_0c": "Rolluik 0C",
+          "shutter_0d": "Rolluik 0D",
+          "shutter_0e": "Rolluik 0E",
+          "shutter_0f": "Rolluik 0F"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Opnieuw aanmelden bij de hub",
+        "description": "De hub weigert de gebruikersnaam of het wachtwoord. Vul ze opnieuw in.",
+        "data": {
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        }
+      },
+      "reconfigure": {
+        "title": "Verbinding met de hub aanpassen",
+        "description": "Laat het wachtwoord leeg om het huidige te behouden.",
+        "data": {
+          "host": "IP-adres",
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "De hub is niet bereikbaar op dit adres.",
+      "invalid_auth": "De hub weigert de gebruikersnaam of het wachtwoord.",
+      "no_shutters": "De hub meldt geen Elero-rolluiken."
+    },
+    "abort": {
+      "already_configured": "Deze hub is al ingesteld.",
+      "reauth_successful": "Opnieuw aangemeld.",
+      "reconfigure_successful": "De verbinding is aangepast."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties voor Elero Centero",
+        "description": "De namen van je rolluiken, en wanneer een beweging als afgerond telt.",
+        "data": {
+          "shutter_01": "Rolluik 01",
+          "shutter_02": "Rolluik 02",
+          "shutter_03": "Rolluik 03",
+          "shutter_04": "Rolluik 04",
+          "shutter_05": "Rolluik 05",
+          "shutter_06": "Rolluik 06",
+          "shutter_07": "Rolluik 07",
+          "shutter_08": "Rolluik 08",
+          "shutter_09": "Rolluik 09",
+          "shutter_0a": "Rolluik 0A",
+          "shutter_0b": "Rolluik 0B",
+          "shutter_0c": "Rolluik 0C",
+          "shutter_0d": "Rolluik 0D",
+          "shutter_0e": "Rolluik 0E",
+          "shutter_0f": "Rolluik 0F",
+          "assume_after": "Eindpositie aannemen na"
+        },
+        "data_description": {
+          "assume_after": "De hub meldt soms pas na enkele minuten dat een rolluik helemaal open of dicht is. Na zoveel seconden bewegen toont het rolluik als open of dicht, tot de hub de echte positie meldt."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_hub": {
+      "message": "Er is geen Elero Centero-hub ingesteld en actief."
+    },
+    "several_hubs": {
+      "message": "Er zijn meerdere hubs ingesteld: kies er een met config_entry_id."
+    }
+  },
+  "services": {
+    "run_action": {
+      "name": "Actie van de hub uitvoeren",
+      "description": "Voert een actie uit die op de Elero Centero Home bewaard is, zoals een tussenpositie die je in de Centero-app hebt ingesteld.",
+      "fields": {
+        "action_id": {
+          "name": "Actie-ID",
+          "description": "Het ID van de actie op de hub, bijvoorbeeld 05."
+        },
+        "config_entry_id": {
+          "name": "Hub",
+          "description": "Alleen nodig als er meerdere hubs zijn ingesteld."
+        }
+      }
+    }
+  }
+}
