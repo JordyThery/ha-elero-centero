@@ -4,7 +4,7 @@ A Home Assistant custom integration (Python), not one of the Mac apps: it doesn�
 
 ## What it is
 
-Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway) as covers in Home Assistant, over the hub’s local HTTP API. It replaces Jordy’s old mediola2mqtt add-on, which runs next to it until this is proven.
+Elero roller shutters on an Elero Centero Home hub (a rebranded Mediola gateway) as covers in Home Assistant, over the hub’s local HTTP API. It replaced Jordy’s old mediola2mqtt add-on (switched over on 19 Dec 2026; his fork is archived).
 
 ## How to work on it
 
