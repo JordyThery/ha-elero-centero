@@ -55,6 +55,8 @@ pytest                                                                          
 pytest -c /dev/null --rootdir . -p no:homeassistant -p no:socket -o asyncio_mode=auto tests # tests
 ```
 
+If every `tests_ha` test errors before it starts, a package is newer than Home Assistant’s own version list allows: run the second install line from `validate.yml`.
+
 GitHub Actions runs both, plus HACS validation and hassfest (`.github/workflows/validate.yml`).
 
 ## Releasing

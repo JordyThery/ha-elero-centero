@@ -102,8 +102,11 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: CenteroConfigEntry, device: dr.DeviceEntry
 ) -> bool:
     """Allow removing a shutter's device once the hub no longer reports that shutter (never the hub itself)."""
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:
+        return False  # not set up (the hub can't be reached): unknown whether the hub still has this shutter
     hub_id = entry.unique_id or entry.entry_id
-    addresses = set(entry.runtime_data.data or {})
+    addresses = set(coordinator.data or {})
     for domain, identifier in device.identifiers:
         if domain == DOMAIN and identifier.startswith(f"{hub_id}_"):
             return identifier.removeprefix(f"{hub_id}_") not in addresses

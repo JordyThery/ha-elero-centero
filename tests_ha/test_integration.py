@@ -334,6 +334,71 @@ async def test_wrong_password_starts_reauth(hass: HomeAssistant, hub, freezer):
     assert entry.data[CONF_PASSWORD] == "changed"
 
 
+async def _refuse_once(hass, hub, freezer):
+    """The hub refuses one read (as after a password change that is then put back)."""
+    hub.password = "changed"
+    freezer.tick(timedelta(minutes=15))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("cover.side").state == "unavailable"
+    hub.password = PASSWORD
+
+
+async def test_same_password_again_brings_the_covers_back(hass: HomeAssistant, hub, freezer):
+    entry = await setup_entry(hass)
+    await _refuse_once(hass, hub, freezer)
+    (flow,) = hass.config_entries.flow.async_progress()
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {CONF_USERNAME: "user", CONF_PASSWORD: PASSWORD}
+    )
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert entry.data == DATA
+    assert hass.states.get("cover.side").state == "open"
+    reads = hub.reads
+    freezer.tick(timedelta(minutes=15))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hub.reads == reads + 1  # reading again
+
+
+async def test_reconfigure_without_changes_brings_the_covers_back(hass: HomeAssistant, hub, freezer):
+    entry = await setup_entry(hass)
+    await _refuse_once(hass, hub, freezer)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DATA, CONF_PASSWORD: ""})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert hass.states.get("cover.side").state == "open"
+
+
+async def test_new_password_after_a_failed_start(hass: HomeAssistant, hub):
+    """The password changed while Home Assistant was off: the entry never loaded, so nothing listens for changes."""
+    hub.password = "changed"
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=HOST, data=DATA, options={CONF_NAMES: NAMES})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    (flow,) = hass.config_entries.flow.async_progress()
+    await hass.config_entries.flow.async_configure(flow["flow_id"], {CONF_USERNAME: "user", CONF_PASSWORD: "changed"})
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("cover.side").state == "open"
+
+
+async def test_new_password_reloads_once(hass: HomeAssistant, hub, freezer):
+    await setup_entry(hass)
+    await _refuse_once(hass, hub, freezer)
+    hub.password = "changed"
+    reads = hub.reads
+    (flow,) = hass.config_entries.flow.async_progress()
+    await hass.config_entries.flow.async_configure(flow["flow_id"], {CONF_USERNAME: "user", CONF_PASSWORD: "changed"})
+    await hass.async_block_till_done()
+    assert hub.reads == reads + 2  # the form's own check, then one start
+    assert hass.states.get("cover.side").state == "open"
+
+
 async def test_reconfigure_keeps_password_and_follows_new_address(hass: HomeAssistant, hub):
     entry = await setup_entry(hass)
     result = await entry.start_reconfigure_flow(hass)
@@ -419,40 +484,49 @@ async def test_run_action_with_several_hubs(hass: HomeAssistant, hub):
     assert hub.commands == [("action", "05")]
 
 
+async def remove_device(client, entry, dev: dr.DeviceEntry) -> dict:
+    """Delete a device as its page in Home Assistant does."""
+    await client.send_json_auto_id({"type": "config/device_registry/remove", "device_id": dev.id})
+    answer = await client.receive_json()
+    if not answer["success"] and answer["error"]["code"] == "unknown_command":  # before Home Assistant 2026.10
+        await client.send_json_auto_id(
+            {
+                "type": "config/device_registry/remove_config_entry",
+                "config_entry_id": entry.entry_id,
+                "device_id": dev.id,
+            }
+        )
+        answer = await client.receive_json()
+    return answer
+
+
 async def test_remove_a_shutter_the_hub_forgot(hass: HomeAssistant, hub, freezer, hass_ws_client):
     entry = await setup_entry(hass)
     assert await async_setup_component(hass, "config", {})
     client = await hass_ws_client(hass)
     kitchen = device(hass, f"{HOST}_04")
-    await client.send_json_auto_id(
-        {
-            "type": "config/device_registry/remove_config_entry",
-            "config_entry_id": entry.entry_id,
-            "device_id": kitchen.id,
-        }
-    )
-    assert not (await client.receive_json())["success"]  # the hub still reports it
+    assert not (await remove_device(client, entry, kitchen))["success"]  # the hub still reports it
     del hub.states["04"]
     freezer.tick(timedelta(minutes=15))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    await client.send_json_auto_id(
-        {
-            "type": "config/device_registry/remove_config_entry",
-            "config_entry_id": entry.entry_id,
-            "device_id": kitchen.id,
-        }
-    )
-    assert (await client.receive_json())["success"]
+    assert (await remove_device(client, entry, kitchen))["success"]
     hub_device = device(hass, HOST)
-    await client.send_json_auto_id(
-        {
-            "type": "config/device_registry/remove_config_entry",
-            "config_entry_id": entry.entry_id,
-            "device_id": hub_device.id,
-        }
-    )
-    assert not (await client.receive_json())["success"]
+    assert not (await remove_device(client, entry, hub_device))["success"]
+
+
+async def test_remove_a_shutter_while_the_hub_is_down(hass: HomeAssistant, hub, hass_ws_client):
+    entry = await setup_entry(hass)
+    assert await async_setup_component(hass, "config", {})
+    client = await hass_ws_client(hass)
+    hub.down = True
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    kitchen = device(hass, f"{HOST}_04")
+    answer = await remove_device(client, entry, kitchen)
+    assert not answer["success"]
+    assert "rejected by integration" in answer["error"]["message"]  # refused, not an unknown error
+    assert device(hass, f"{HOST}_04") is not None
 
 
 async def test_run_action_without_hub(hass: HomeAssistant, hub):

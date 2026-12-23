@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
@@ -127,6 +127,18 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"count": str(len(self._addresses))},
         )
 
+    def _save_and_abort(self, entry: ConfigEntry, data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Save the connection and make sure the entry starts again.
+
+        The entry's update listener reloads it, but only when something changed and the entry is loaded. Without a
+        reload, the same password entered again, or any password after a failed start, leaves the covers unavailable.
+        """
+        reload = data == entry.data or entry.state is not ConfigEntryState.LOADED
+        result = self.async_update_and_abort(entry, data=data)
+        if reload:  # after saving: the reload starts at once
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
+
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
 
@@ -137,7 +149,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
             data = {**entry.data, **user_input}
             _, errors = await _check(self.hass, data)
             if not errors:
-                return self.async_update_and_abort(entry, data=data)  # the update listener reloads it
+                return self._save_and_abort(entry, data)
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema(
@@ -167,8 +179,7 @@ class CenteroConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="already_configured")
             _, errors = await _check(self.hass, user_input)
             if not errors:
-                # The entry's update listener reloads it.
-                return self.async_update_and_abort(entry, data=user_input)
+                return self._save_and_abort(entry, user_input)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_connection_schema(user_input or entry.data),
