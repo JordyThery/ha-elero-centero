@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-23
+
+- Signing in again or using **Reconfigure** now always brings the shutters back, also when you enter the same password or when the password changed while Home Assistant was off.
+- Deleting a shutter’s device while the hub can’t be reached is now refused with a clear message instead of an unknown error.
+
 ## 1.1.0 — 2026-12-19
 
 - **Shadow position** button for shutters that have a shadow position saved in their motor. Choose them under **Configure**.
