@@ -1,6 +1,6 @@
 # Elero Centero: instructions for Claude
 
-A Home Assistant custom integration (Python), not one of the Mac apps: it doesn’t use JTKit. The general way of working in JTKit’s CLAUDE.md still applies.
+A Home Assistant custom integration (Python), not one of the Mac apps: it doesn’t use JTKit. The general way of working is in `~/Developer/CLAUDE.md`.
 
 ## What it is
 
