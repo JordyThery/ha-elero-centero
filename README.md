@@ -23,12 +23,13 @@ A Home Assistant integration for **Elero** roller shutters taught in to an **Ele
 - **Shadow position** (button): sends a shutter to the shadow position saved in its motor. Under **Configure**, choose which shutters have one; only those get the button. The position itself is saved with an Elero remote (hold DOWN until the position, then also press STOP); the hub and the Centero app can only call it up. On its way there, the shutter shows as opening or closing; once the end position is assumed, it shows as open (assumed), not closed.
 - **Run a hub action** (`elero_centero.run_action`): runs an action stored on the hub, for example an intermediate position you set up in the Centero app. In YAML, put the ID in quotes (`action_id: "05"`).
 
-Each cover has two attributes: `elero_status`, the hub’s last report (`top`, `bottom`, `moving_up`, `moving_down`, `stopped`, `intermediate`, `ventilation`, `blocked`, `overheated`, …), and `address`, the shutter’s address on the hub.
+Each cover has two attributes: `elero_status`, the hub’s last report (`top`, `bottom`, `moving_up`, `moving_down`, `stopped`, `intermediate`, `ventilation`, `blocked`, `overheated`, …), and `address`, the shutter’s address on the hub. When the hub reports `no_information`, `timeout`, `blocked`, or `overheated`, Home Assistant shows the cover’s closed state as unknown rather than assuming an end position.
 
 ## Requirements
 
 - Home Assistant 2025.3 or later
 - An Elero Centero Home hub on the same network as Home Assistant, with a fixed IP address
+- Bidirectional **ProLine 2** (868 MHz) Elero motors or receivers — Centero Home doesn’t support older unidirectional ProLine devices
 - The hub’s user name and password, as set in the Centero app
 
 Other Mediola-based gateways answer the same way and may work, but only the Elero Centero Home is tested.
